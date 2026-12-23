@@ -23,6 +23,7 @@ from typing import Any, Iterator, Literal
 
 import psutil
 import pyperclip
+import win32clipboard
 import win32con
 import win32gui
 import win32process
@@ -227,35 +228,160 @@ def _key_event(vk: int, *, key_up: bool = False) -> INPUT:
     return inp
 
 
+_SKIP_HIDDEN_CLASSES = {
+    "IME",
+    "MSCTFIME UI",
+    "GDI+ Hook Window Class",
+    "Base_PowerMessageWindow",
+    "crashpad_SessionEndWatcher",
+    "BingIMESysMessageWindow",
+    "Tooltips_class32",
+    "Chrome_WidgetWin_0",
+    "ConsoleWindowClass",
+    "WorkerW",
+    "Progman",
+    "Shell_TrayWnd",
+    "Shell_SecondaryTrayWnd",
+    "Windows.UI.Core.CoreWindow",
+    "EdgeUiInputTopWndClass",
+    "ApplicationFrameInputSinkWindow",
+    "NVSVC64.DLL",
+    "UxdService",
+    "MS_WebcheckMonitor",
+    "CrossDeviceResumeWindowClass",
+    "#32770",
+    "TopLevelWindowForOverflowXamlIsland",
+}
+
+_WINDOW_CHROME_NAMES = {
+    "minimize",
+    "maximize",
+    "restore",
+    "close",
+    "最小化",
+    "最大化",
+    "还原",
+    "关闭",
+    "系统",
+    "system",
+}
+
+_EXTRA_CJK_PUNCT = set("“”‘’—…·•※§¶〈〉《》「」『』【】〔〕〖〗〘〙〚〛〜～")
+
+
+def _is_fullwidth_or_cjk_punct(ch: str) -> bool:
+    if not ch:
+        return False
+    cp = ord(ch)
+    return (
+        (0x3000 <= cp <= 0x303F)
+        or (0xFF01 <= cp <= 0xFF60)
+        or (0xFE10 <= cp <= 0xFE6F)
+        or (ch in _EXTRA_CJK_PUNCT)
+    )
+
+
+def _needs_clipboard_paste(text: str) -> bool:
+    if not text:
+        return False
+    if len(text) > 40 or "\n" in text or "\t" in text or "\r" in text:
+        return True
+    return any(ord(ch) > 127 for ch in text)
+
+
+def _is_meaningful_hidden_window(hwnd: int, title: str, cls: str, width: int, height: int) -> bool:
+    if not title or cls in _SKIP_HIDDEN_CLASSES:
+        return False
+    if width < 100 or height < 100:
+        return False
+    try:
+        ex_style = win32gui.GetWindowLong(hwnd, win32con.GWL_EXSTYLE)
+        if ex_style & win32con.WS_EX_TOOLWINDOW:
+            return False
+    except Exception:
+        return False
+    return True
+
+
+def _clipboard_get_text_retry(retries: int = 6, delay: float = 0.02) -> tuple[bool, str | None, int]:
+    """Return (has_unicode_text, text_or_none, total_format_count)."""
+    for attempt in range(retries):
+        opened = False
+        try:
+            win32clipboard.OpenClipboard()
+            opened = True
+            fmt_count = win32clipboard.CountClipboardFormats()
+            if win32clipboard.IsClipboardFormatAvailable(win32clipboard.CF_UNICODETEXT):
+                data = win32clipboard.GetClipboardData(win32clipboard.CF_UNICODETEXT)
+                return True, ("" if data is None else str(data)), fmt_count
+            return False, None, fmt_count
+        except Exception:
+            if attempt + 1 == retries:
+                return False, None, 0
+            time.sleep(delay)
+        finally:
+            if opened:
+                try:
+                    win32clipboard.CloseClipboard()
+                except Exception:
+                    pass
+    return False, None, 0
+
+
+def _clipboard_set_text_retry(text: str | None, retries: int = 6, delay: float = 0.02) -> None:
+    """Write Unicode text to clipboard (or empty clipboard if text is None)."""
+    for attempt in range(retries):
+        opened = False
+        try:
+            win32clipboard.OpenClipboard()
+            opened = True
+            win32clipboard.EmptyClipboard()
+            if text is not None:
+                win32clipboard.SetClipboardData(win32clipboard.CF_UNICODETEXT, str(text))
+            return
+        except Exception:
+            if attempt + 1 == retries:
+                raise
+            time.sleep(delay)
+        finally:
+            if opened:
+                try:
+                    win32clipboard.CloseClipboard()
+                except Exception:
+                    pass
+
+
+def _char_unicode_events(ch: str) -> list[INPUT]:
+    if ch == "\r":
+        return []
+    if ch == "\n":
+        return [_key_event(0x0D, key_up=False), _key_event(0x0D, key_up=True)]
+    if ch == "\t":
+        return [_key_event(0x09, key_up=False), _key_event(0x09, key_up=True)]
+    events: list[INPUT] = []
+    data = ch.encode("utf-16-le")
+    for idx in range(0, len(data), 2):
+        code_unit = int.from_bytes(data[idx : idx + 2], "little")
+        down = INPUT(type=INPUT_KEYBOARD)
+        down.union.ki = KEYBDINPUT(
+            wVk=0, wScan=code_unit, dwFlags=KEYEVENTF_UNICODE, time=0, dwExtraInfo=0
+        )
+        up = INPUT(type=INPUT_KEYBOARD)
+        up.union.ki = KEYBDINPUT(
+            wVk=0,
+            wScan=code_unit,
+            dwFlags=KEYEVENTF_UNICODE | KEYEVENTF_KEYUP,
+            time=0,
+            dwExtraInfo=0,
+        )
+        events.extend([down, up])
+    return events
+
+
 def _unicode_events(text: str) -> list[INPUT]:
     events: list[INPUT] = []
     for ch in text:
-        if ch == "\r":
-            continue
-        if ch == "\n":
-            events.append(_key_event(0x0D, key_up=False))
-            events.append(_key_event(0x0D, key_up=True))
-            continue
-        if ch == "\t":
-            events.append(_key_event(0x09, key_up=False))
-            events.append(_key_event(0x09, key_up=True))
-            continue
-        data = ch.encode("utf-16-le")
-        for idx in range(0, len(data), 2):
-            code_unit = int.from_bytes(data[idx : idx + 2], "little")
-            down = INPUT(type=INPUT_KEYBOARD)
-            down.union.ki = KEYBDINPUT(
-                wVk=0, wScan=code_unit, dwFlags=KEYEVENTF_UNICODE, time=0, dwExtraInfo=0
-            )
-            up = INPUT(type=INPUT_KEYBOARD)
-            up.union.ki = KEYBDINPUT(
-                wVk=0,
-                wScan=code_unit,
-                dwFlags=KEYEVENTF_UNICODE | KEYEVENTF_KEYUP,
-                time=0,
-                dwExtraInfo=0,
-            )
-            events.extend([down, up])
+        events.extend(_char_unicode_events(ch))
     return events
 
 
@@ -411,6 +537,7 @@ class DesktopController:
             left, top, right, bottom = win32gui.GetWindowRect(hwnd)
         except Exception:
             left, top, right, bottom = (0, 0, 0, 0)
+        visible = bool(win32gui.IsWindowVisible(hwnd))
         return {
             "hwnd": int(hwnd),
             "pid": int(pid),
@@ -421,7 +548,8 @@ class DesktopController:
             "rect": [left, top, right, bottom],
             "width": max(0, right - left),
             "height": max(0, bottom - top),
-            "visible": bool(win32gui.IsWindowVisible(hwnd)),
+            "visible": visible,
+            "hidden": not visible,
             "minimized": bool(win32gui.IsIconic(hwnd)),
             "maximized": bool(win32gui.GetWindowPlacement(hwnd)[1] == win32con.SW_SHOWMAXIMIZED),
             "foreground": int(hwnd) == int(fg_hwnd),
@@ -430,6 +558,7 @@ class DesktopController:
     def _list_windows_sync(
         self,
         include_minimized: bool = True,
+        include_hidden: bool = False,
         filter_app: str | None = None,
         filter_title: str | None = None,
     ) -> list[dict[str, Any]]:
@@ -437,23 +566,30 @@ class DesktopController:
         results: list[dict[str, Any]] = []
         app_q = (filter_app or "").strip().lower()
         title_q = (filter_title or "").strip().lower()
+        allow_hidden = bool(include_hidden or app_q or title_q)
 
         def cb(hwnd, _):
-            if not win32gui.IsWindowVisible(hwnd):
+            is_vis = bool(win32gui.IsWindowVisible(hwnd))
+            if not is_vis and not allow_hidden:
                 return True
-            if not include_minimized and win32gui.IsIconic(hwnd):
+            if is_vis and not include_minimized and win32gui.IsIconic(hwnd):
                 return True
             title = (win32gui.GetWindowText(hwnd) or "").strip()
             cls = win32gui.GetClassName(hwnd) or ""
-            if not title and cls not in ("ApplicationFrameWindow",):
-                return True
-            if cls in ("Progman", "WorkerW", "Shell_TrayWnd", "Shell_SecondaryTrayWnd"):
-                return True
+            if is_vis:
+                if not title and cls not in ("ApplicationFrameWindow",):
+                    return True
+                if cls in ("Progman", "WorkerW", "Shell_TrayWnd", "Shell_SecondaryTrayWnd"):
+                    return True
             info = self._window_info(hwnd, fg)
             if not info:
                 return True
-            if not info["minimized"] and (info["width"] < 20 or info["height"] < 20):
-                return True
+            if is_vis:
+                if not info["minimized"] and (info["width"] < 20 or info["height"] < 20):
+                    return True
+            else:
+                if not _is_meaningful_hidden_window(hwnd, title, cls, info["width"], info["height"]):
+                    return True
             if app_q and app_q not in info["exe_name"].lower() and app_q not in info["exe_path"].lower():
                 return True
             if title_q and title_q not in info["title"].lower():
@@ -462,17 +598,28 @@ class DesktopController:
             return True
 
         win32gui.EnumWindows(cb, None)
-        results.sort(key=lambda w: (not w["foreground"], w["minimized"], w["exe_name"].lower(), w["title"].lower()))
+        results.sort(
+            key=lambda w: (
+                not w["foreground"],
+                w["hidden"],
+                w["minimized"],
+                w["exe_name"].lower(),
+                w["title"].lower(),
+            )
+        )
         return results
 
     async def list_windows(
         self,
         *,
         include_minimized: bool = True,
+        include_hidden: bool = False,
         filter_app: str | None = None,
         filter_title: str | None = None,
     ) -> list[dict[str, Any]]:
-        return await self._run(lambda: self._list_windows_sync(include_minimized, filter_app, filter_title))
+        return await self._run(
+            lambda: self._list_windows_sync(include_minimized, include_hidden, filter_app, filter_title)
+        )
 
     def _resolve_window_sync(
         self,
@@ -486,13 +633,22 @@ class DesktopController:
             if not info:
                 raise ValueError(f"Window handle hwnd={hwnd} does not exist.")
             return info
+        # Prefer visible windows first, then gracefully fall back to meaningful tray-hidden windows.
         candidates = self._list_windows_sync(
             include_minimized=True,
+            include_hidden=False,
             filter_app=app_name,
             filter_title=title_contains,
         )
         if not candidates:
-            sample = self._list_windows_sync(include_minimized=True)[:8]
+            candidates = self._list_windows_sync(
+                include_minimized=True,
+                include_hidden=True,
+                filter_app=app_name,
+                filter_title=title_contains,
+            )
+        if not candidates:
+            sample = self._list_windows_sync(include_minimized=True, include_hidden=False)[:8]
             names = [f"{w['hwnd']}:{w['exe_name']}({w['title'][:30]})" for w in sample]
             raise ValueError(
                 f"No matching window found (app_name={app_name!r}, title_contains={title_contains!r}). "
@@ -512,9 +668,12 @@ class DesktopController:
     def _focus_hwnd_sync(self, hwnd: int) -> bool:
         if not win32gui.IsWindow(hwnd):
             raise ValueError(f"Window handle hwnd={hwnd} no longer exists.")
+        if not win32gui.IsWindowVisible(hwnd):
+            win32gui.ShowWindow(hwnd, win32con.SW_SHOW)
+            time.sleep(0.18)
         if win32gui.IsIconic(hwnd):
             win32gui.ShowWindow(hwnd, win32con.SW_RESTORE)
-            time.sleep(0.12)
+            time.sleep(0.15)
         if win32gui.GetForegroundWindow() == hwnd:
             return True
         fg = win32gui.GetForegroundWindow()
@@ -570,7 +729,9 @@ class DesktopController:
         wait_window_sec: float = 5.0,
     ) -> dict[str, Any]:
         def _do():
-            before_hwnds = {w["hwnd"] for w in self._list_windows_sync(include_minimized=True)}
+            before_wins = self._list_windows_sync(include_minimized=True, include_hidden=False)
+            before_hwnds = {w["hwnd"] for w in before_wins}
+            before_fg = win32gui.GetForegroundWindow()
             cmd = [launch_path, *(args or [])]
             cwd = working_dir if working_dir and Path(working_dir).is_dir() else None
             proc = subprocess.Popen(cmd, cwd=cwd, shell=False)
@@ -578,12 +739,15 @@ class DesktopController:
             expected_low = {e.lower() for e in (expected_exes or [Path(launch_path).name])}
             found_win: dict[str, Any] | None = None
             while time.monotonic() < deadline:
-                wins = self._list_windows_sync(include_minimized=True)
+                wins = self._list_windows_sync(include_minimized=True, include_hidden=False)
                 for w in wins:
-                    if w["hwnd"] not in before_hwnds:
-                        if w["pid"] == proc.pid or w["exe_name"].lower() in expected_low:
-                            found_win = w
-                            break
+                    matches_app = w["pid"] == proc.pid or w["exe_name"].lower() in expected_low
+                    if not matches_app:
+                        continue
+                    # Match either newly shown/created windows OR a single-instance app recalled to foreground.
+                    if w["hwnd"] not in before_hwnds or (w["foreground"] and w["hwnd"] != before_fg):
+                        found_win = w
+                        break
                 if found_win:
                     break
                 time.sleep(0.25)
@@ -617,6 +781,9 @@ class DesktopController:
             elif action == "maximize":
                 win32gui.ShowWindow(hwnd, win32con.SW_MAXIMIZE)
             elif action == "restore":
+                if not win32gui.IsWindowVisible(hwnd):
+                    win32gui.ShowWindow(hwnd, win32con.SW_SHOW)
+                    time.sleep(0.15)
                 win32gui.ShowWindow(hwnd, win32con.SW_RESTORE)
             elif action == "move_resize":
                 l, t, r, b = win32gui.GetWindowRect(hwnd)
@@ -718,8 +885,8 @@ class DesktopController:
         name_contains: str | None = None,
         interactive_only: bool = False,
     ) -> dict[str, Any]:
-        max_depth = max(1, min(int(max_depth), 8))
-        max_nodes = max(1, min(int(max_nodes), 300))
+        max_depth = max(1, min(int(max_depth), 16))
+        max_nodes = max(1, min(int(max_nodes), 400))
 
         def _do():
             if not win32gui.IsWindow(hwnd):
@@ -783,12 +950,31 @@ class DesktopController:
 
             walk(root, 0)
             self._snapshots[hwnd] = cache
-            return {
+            result: dict[str, Any] = {
                 "hwnd": hwnd,
                 "count": len(nodes),
                 "truncated": truncated,
                 "elements": nodes,
             }
+            win_cls = ""
+            try:
+                win_cls = win32gui.GetClassName(hwnd) or ""
+            except Exception:
+                pass
+            if win_cls == "Chrome_WidgetWin_1":
+                non_chrome_interactive = [
+                    n for n in nodes
+                    if n["control_type"] in _INTERACTIVE_TYPES
+                    and n["name"].strip().lower() not in _WINDOW_CHROME_NAMES
+                    and not (n["control_type"] == "Document" and not n["name"].strip())
+                ]
+                if not non_chrome_interactive:
+                    result["hint"] = (
+                        "This Chromium/Electron window exposes no web UI controls over UI Automation "
+                        "(renderer accessibility is disabled by default). Use app_screenshot + "
+                        "app_input(click_relative), or relaunch with --force-renderer-accessibility."
+                    )
+            return result
 
         return await self._run(_do)
 
@@ -947,8 +1133,8 @@ class DesktopController:
                         _key_event(_VK_MAP["ctrl"], key_up=True),
                     ])
                     time.sleep(0.05)
-                    _send_inputs(_unicode_events(str(text)))
-                    method_used = "focus_type_fallback"
+                    paste_mode = self._type_text_sync(hwnd, str(text), input_method="auto")
+                    method_used = f"focus_type_fallback:{paste_mode}"
             elif action == "toggle":
                 pat = elem.GetCurrentPattern(_UIA_TogglePatternId)
                 pat.QueryInterface(mod.IUIAutomationTogglePattern).Toggle()
@@ -977,6 +1163,60 @@ class DesktopController:
         return await self._run(_do)
 
     # ---- Scoped Input ----
+    def _type_via_clipboard_sync(self, hwnd: int, text: str) -> str:
+        normalized = text.replace("\r\n", "\n").replace("\r", "\n")
+        had_text, prev_text, prev_fmt_count = _clipboard_get_text_retry()
+        try:
+            _clipboard_set_text_retry(normalized)
+            time.sleep(0.03)
+            if not self._verify_same_app_focused(hwnd):
+                raise RuntimeError(
+                    f"Refusing to paste: hwnd={hwnd} lost foreground focus before Ctrl+V."
+                )
+            _send_inputs([
+                _key_event(_VK_MAP["ctrl"]),
+                _key_event(_VK_MAP["v"]),
+                _key_event(_VK_MAP["v"], key_up=True),
+                _key_event(_VK_MAP["ctrl"], key_up=True),
+            ])
+            # Allow Electron/Chromium async ClipboardHost IPC to read the pasted data before restoring.
+            time.sleep(0.18)
+        finally:
+            try:
+                if had_text:
+                    _clipboard_set_text_retry(prev_text)
+                elif prev_fmt_count == 0:
+                    _clipboard_set_text_retry(None)
+            except Exception:
+                pass
+        return "clipboard_paste"
+
+    def _type_via_keystrokes_paced_sync(self, text: str) -> str:
+        for ch in text:
+            events = _char_unicode_events(ch)
+            if not events:
+                continue
+            _send_inputs(events)
+            if _is_fullwidth_or_cjk_punct(ch) or ch in ("\n", "\t"):
+                time.sleep(0.045)
+            else:
+                time.sleep(0.008)
+        return "keystrokes_paced"
+
+    def _type_text_sync(
+        self,
+        hwnd: int,
+        text: str,
+        input_method: Literal["auto", "clipboard", "keystrokes"] = "auto",
+    ) -> str:
+        if input_method == "clipboard":
+            return self._type_via_clipboard_sync(hwnd, text)
+        if input_method == "keystrokes":
+            return self._type_via_keystrokes_paced_sync(text)
+        if _needs_clipboard_paste(text):
+            return self._type_via_clipboard_sync(hwnd, text)
+        return self._type_via_keystrokes_paced_sync(text)
+
     async def window_input(
         self,
         *,
@@ -987,6 +1227,7 @@ class DesktopController:
         x: int | None = None,
         y: int | None = None,
         delta: int = -360,
+        input_method: Literal["auto", "clipboard", "keystrokes"] = "auto",
     ) -> dict[str, Any]:
         def _do():
             if not win32gui.IsWindow(hwnd):
@@ -1002,13 +1243,8 @@ class DesktopController:
                     raise ValueError("text is required for type_text.")
                 if len(text) > 10000:
                     raise ValueError("text exceeds 10000 characters limit.")
-                events = _unicode_events(text)
-                # Send in chunks to avoid huge SendInput batches.
-                for i in range(0, len(events), 120):
-                    _send_inputs(events[i : i + 120])
-                    if len(events) > 120:
-                        time.sleep(0.01)
-                return {"hwnd": hwnd, "action": action, "chars": len(text)}
+                method_used = self._type_text_sync(hwnd, text, input_method=input_method)
+                return {"hwnd": hwnd, "action": action, "chars": len(text), "method": method_used}
 
             if action == "hotkey":
                 if not keys:
@@ -1074,6 +1310,9 @@ class DesktopController:
         def _do():
             if not win32gui.IsWindow(hwnd):
                 raise ValueError(f"Window handle hwnd={hwnd} does not exist.")
+            if not win32gui.IsWindowVisible(hwnd):
+                win32gui.ShowWindow(hwnd, win32con.SW_SHOW)
+                time.sleep(0.2)
             if win32gui.IsIconic(hwnd):
                 win32gui.ShowWindow(hwnd, win32con.SW_RESTORE)
                 time.sleep(0.2)

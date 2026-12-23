@@ -327,6 +327,7 @@ class SoftwareControlRuntime:
         x: int | None = None,
         y: int | None = None,
         delta: int = -360,
+        input_method: Literal["auto", "clipboard", "keystrokes"] = "auto",
         bypass_confirm: bool = False,
         req_id: str | None = None,
     ) -> dict[str, Any]:
@@ -337,7 +338,16 @@ class SoftwareControlRuntime:
             decision = self.policy.check_hotkey(win["exe_name"], keys or [])
         else:
             decision = self.policy.check_desktop_window(win["exe_name"], "control")
-        audit_args = {"hwnd": win["hwnd"], "action": action, "text": text, "keys": keys, "x": x, "y": y, "delta": delta}
+        audit_args = {
+            "hwnd": win["hwnd"],
+            "action": action,
+            "text": text,
+            "keys": keys,
+            "x": x,
+            "y": y,
+            "delta": delta,
+            "input_method": input_method,
+        }
         if decision.action == "deny":
             self.audit.record(
                 module="desktop", tool="app_input", target_app=decision.target_app,
@@ -351,7 +361,16 @@ class SoftwareControlRuntime:
                 module="desktop", tool="app_input",
                 action_summary=f"Send {detail} to {win['exe_name']} (hwnd={win['hwnd']}, title='{win['title'][:50]}')",
                 decision=decision,
-                payload={"hwnd": win["hwnd"], "action": action, "text": text, "keys": keys, "x": x, "y": y, "delta": delta},
+                payload={
+                    "hwnd": win["hwnd"],
+                    "action": action,
+                    "text": text,
+                    "keys": keys,
+                    "x": x,
+                    "y": y,
+                    "delta": delta,
+                    "input_method": input_method,
+                },
             )
             self.audit.record(
                 module="desktop", tool="app_input", target_app=decision.target_app,
@@ -361,7 +380,14 @@ class SoftwareControlRuntime:
             return pending
         try:
             res = await self.desktop.window_input(
-                hwnd=win["hwnd"], action=action, text=text, keys=keys, x=x, y=y, delta=delta
+                hwnd=win["hwnd"],
+                action=action,
+                text=text,
+                keys=keys,
+                x=x,
+                y=y,
+                delta=delta,
+                input_method=input_method,
             )
             self.audit.record(
                 module="desktop", tool="app_input", target_app=decision.target_app,
@@ -458,6 +484,7 @@ def create_server(config: PluginConfig | None = None) -> tuple[FastMCP, Software
     @asynccontextmanager
     async def lifespan(_app: Any):
         rt.adapters.start_reaper()
+        rt.adapters.schedule_startup_warmup()
         try:
             yield
         finally:
@@ -481,17 +508,26 @@ def create_server(config: PluginConfig | None = None) -> tuple[FastMCP, Software
     @mcp.tool(annotations=READ_ANN)
     async def app_list_windows(
         include_minimized: bool = True,
+        include_hidden: bool = False,
         filter_app: str | None = None,
         filter_title: str | None = None,
     ) -> dict[str, Any]:
-        """List visible desktop windows with hwnd, pid, exe_name, title, rect, and focus state."""
+        """List desktop windows (visible by default; include_hidden=True or filter_* also finds tray-hidden app windows)."""
         timer = Timer()
         wins = await rt.desktop.list_windows(
-            include_minimized=include_minimized, filter_app=filter_app, filter_title=filter_title
+            include_minimized=include_minimized,
+            include_hidden=include_hidden,
+            filter_app=filter_app,
+            filter_title=filter_title,
         )
         rt.audit.record(
             module="desktop", tool="app_list_windows", decision="allow", ok=True,
-            args={"include_minimized": include_minimized, "filter_app": filter_app, "filter_title": filter_title},
+            args={
+                "include_minimized": include_minimized,
+                "include_hidden": include_hidden,
+                "filter_app": filter_app,
+                "filter_title": filter_title,
+            },
             duration_ms=timer.elapsed_ms(), extra={"count": len(wins)},
         )
         return {"count": len(wins), "windows": wins}
@@ -597,11 +633,20 @@ def create_server(config: PluginConfig | None = None) -> tuple[FastMCP, Software
         x: int | None = None,
         y: int | None = None,
         delta: int = -360,
+        input_method: Literal["auto", "clipboard", "keystrokes"] = "auto",
     ) -> dict[str, Any]:
-        """Send window-scoped Unicode text, hotkeys, relative clicks, or scroll wheel events to a target window."""
+        """Send window-scoped text (auto uses IME-safe clipboard paste for CJK/multiline/long text), hotkeys, relative clicks, or scroll wheel events."""
         return await rt.run_app_input(
-            action=action, hwnd=hwnd, app_name=app_name, title_contains=title_contains,
-            text=text, keys=keys, x=x, y=y, delta=delta,
+            action=action,
+            hwnd=hwnd,
+            app_name=app_name,
+            title_contains=title_contains,
+            text=text,
+            keys=keys,
+            x=x,
+            y=y,
+            delta=delta,
+            input_method=input_method,
         )
 
     @mcp.tool(annotations=READ_ANN)
@@ -688,9 +733,9 @@ def create_server(config: PluginConfig | None = None) -> tuple[FastMCP, Software
     @mcp.tool(annotations=WRITE_ANN)
     async def software_adapter_control(
         adapter: str,
-        action: Literal["start", "stop", "restart", "open_editor"],
+        action: Literal["start", "stop", "restart", "open_editor", "warm", "status"],
     ) -> dict[str, Any]:
-        """Start, stop, restart a software MCP adapter, or open its built-in web editor (e.g. drawio http://localhost:3002/)."""
+        """Start, stop, restart, warm (background, supports adapter='all'), inspect status, or open web editor for a software MCP adapter."""
         timer = Timer()
         if action == "start":
             h = await rt.adapters.ensure_started(adapter)
@@ -701,6 +746,17 @@ def create_server(config: PluginConfig | None = None) -> tuple[FastMCP, Software
             res = await rt.adapters.restart(adapter)
         elif action == "open_editor":
             res = await rt.adapters.open_editor(adapter)
+        elif action == "warm":
+            res = await rt.adapters.warm_background(adapter)
+        elif action == "status":
+            all_adapters = rt.adapters.list_adapters()
+            if adapter == "all":
+                res = {"adapters": all_adapters}
+            else:
+                matches = [a for a in all_adapters if a["name"] == adapter]
+                if not matches:
+                    raise ValueError(f"Unknown adapter {adapter!r}.")
+                res = matches[0]
         else:
             raise ValueError(f"Unsupported action: {action!r}")
         rt.audit.record(

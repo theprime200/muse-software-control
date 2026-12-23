@@ -1,7 +1,9 @@
 {
+  "restore_running_adapters_on_startup": true,
   "adapters": {
     "matlab": {
       "enabled": false,
+      "auto_start": false,
       "description": "MATLAB / Simulink official MCP Server (configure paths and set enabled=true)",
       "command": "C:\\path\\to\\matlab-mcp-server.exe",
       "args": [
@@ -32,6 +34,7 @@
     },
     "origin": {
       "enabled": false,
+      "auto_start": false,
       "description": "Origin / OriginPro COM plotting MCP Server (configure paths and set enabled=true)",
       "command": "C:\\path\\to\\origin-mcp\\.venv\\Scripts\\python.exe",
       "args": [
@@ -62,6 +65,7 @@
     },
     "drawio": {
       "enabled": false,
+      "auto_start": false,
       "description": "draw.io MCP Server with dedicated built-in web editor on port 3002 / WS 3335 (configure paths and set enabled=true)",
       "command": "C:\\Program Files\\nodejs\\node.exe",
       "args": [

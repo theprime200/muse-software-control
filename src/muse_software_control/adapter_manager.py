@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import os
 import subprocess
 import time
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any
 
 import psutil
@@ -119,6 +121,88 @@ class AdapterManager:
         self.config = config
         self._handles: dict[str, _AdapterHandle] = {}
         self._reaper_task: asyncio.Task[None] | None = None
+        self._warmup_tasks: list[asyncio.Task[None]] = []
+        self._running_state_path: Path = config.running_adapters_path
+
+    def _load_running_state(self) -> list[str]:
+        if not self._running_state_path.exists():
+            return []
+        try:
+            raw = json.loads(self._running_state_path.read_text(encoding="utf-8"))
+            if isinstance(raw, list):
+                return [str(x) for x in raw if x]
+        except Exception:
+            pass
+        return []
+
+    def _save_running_state(self, names: list[str]) -> None:
+        try:
+            self._running_state_path.parent.mkdir(parents=True, exist_ok=True)
+            tmp = self._running_state_path.with_name(f"{self._running_state_path.name}.{os.getpid()}.tmp")
+            unique = sorted(set(str(x) for x in names if x))
+            tmp.write_text(json.dumps(unique, ensure_ascii=False, indent=2), encoding="utf-8")
+            os.replace(tmp, self._running_state_path)
+        except Exception:
+            pass
+
+    def _mark_adapter_running(self, name: str) -> None:
+        names = set(self._load_running_state())
+        if name not in names:
+            names.add(name)
+            self._save_running_state(list(names))
+
+    def _unmark_adapter_running(self, name: str) -> None:
+        names = set(self._load_running_state())
+        if name in names:
+            names.discard(name)
+            self._save_running_state(list(names))
+
+    def schedule_startup_warmup(self) -> list[str]:
+        """Warm enabled auto_start adapters and previously running adapters asynchronously."""
+        root_cfg = self.config.adapters_root
+        restore_flag = root_cfg.get("restore_running_adapters_on_startup", True)
+        to_warm: set[str] = set()
+        if restore_flag:
+            to_warm.update(self._load_running_state())
+        for name, cfg in self.config.adapters.items():
+            if cfg.get("enabled", True) and cfg.get("auto_start", False):
+                to_warm.add(name)
+        started: list[str] = []
+        for name in sorted(to_warm):
+            cfg = self.config.adapters.get(name)
+            if not cfg or not cfg.get("enabled", True):
+                continue
+            started.append(name)
+            self._warmup_tasks.append(
+                asyncio.create_task(self._warm_one(name), name=f"muse-warm-{name}")
+            )
+        return started
+
+    async def _warm_one(self, name: str) -> None:
+        try:
+            await self.ensure_started(name)
+        except asyncio.CancelledError:
+            return
+        except Exception:
+            return
+
+    async def warm_background(self, name: str) -> dict[str, Any]:
+        targets = (
+            [n for n, c in self.config.adapters.items() if c.get("enabled", True)]
+            if name == "all"
+            else [name]
+        )
+        scheduled: list[str] = []
+        for target in targets:
+            self._adapter_cfg(target)
+            h = self._get_handle(target)
+            if h.status == "running" and h.task and not h.task.done():
+                continue
+            self._warmup_tasks.append(
+                asyncio.create_task(self._warm_one(target), name=f"muse-warm-{target}")
+            )
+            scheduled.append(target)
+        return {"action": "warm", "scheduled": scheduled, "adapters": self.list_adapters()}
 
     def _get_handle(self, name: str) -> _AdapterHandle:
         if name not in self._handles:
@@ -343,6 +427,7 @@ class AdapterManager:
                 raise RuntimeError(
                     f"Adapter '{name}' failed to start: {h.last_error or 'unknown error'}"
                 )
+            self._mark_adapter_running(name)
             return h
 
     async def list_tools(self, name: str, *, live: bool = True) -> list[dict[str, Any]]:
@@ -392,6 +477,7 @@ class AdapterManager:
         h = self._get_handle(name)
         async with h.lock:
             await self._stop_unlocked(h)
+        self._unmark_adapter_running(name)
         return {"adapter": name, "status": "stopped"}
 
     async def restart(self, name: str) -> dict[str, Any]:
@@ -418,6 +504,13 @@ class AdapterManager:
                 await self._reaper_task
             except asyncio.CancelledError:
                 pass
+        for t in list(self._warmup_tasks):
+            if not t.done():
+                t.cancel()
+        if self._warmup_tasks:
+            await asyncio.gather(*self._warmup_tasks, return_exceptions=True)
+            self._warmup_tasks.clear()
+        # Preserve running_adapters.json on graceful shutdown so the next startup restores warm adapters.
         for name in list(self._handles.keys()):
             try:
                 h = self._handles[name]

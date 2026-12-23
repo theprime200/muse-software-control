@@ -20,6 +20,7 @@ EXAMPLE_POLICY_PATH = CONFIG_DIR / "policy.example.json"
 DEFAULT_ADAPTERS_PATH = CONFIG_DIR / "adapters.json"
 EXAMPLE_ADAPTERS_PATH = CONFIG_DIR / "adapters.example.json"
 DEFAULT_APPROVALS_PATH = STATE_DIR / "approvals.json"
+DEFAULT_RUNNING_ADAPTERS_PATH = STATE_DIR / "running_adapters.json"
 DEFAULT_AUDIT_LOG_PATH = LOGS_DIR / "software-control-audit.jsonl"
 DEFAULT_KEY_FILE = SECRETS_DIR / "apps.key"
 
@@ -82,6 +83,7 @@ class PluginConfig:
         policy_path: Path | None = None,
         adapters_path: Path | None = None,
         approvals_path: Path | None = None,
+        running_adapters_path: Path | None = None,
     ) -> None:
         explicit_policy = policy_path or os.getenv("MUSE_APPS_POLICY_FILE")
         explicit_adapters = adapters_path or os.getenv("MUSE_APPS_ADAPTERS_FILE")
@@ -89,6 +91,11 @@ class PluginConfig:
         self.adapters_path = Path(explicit_adapters or DEFAULT_ADAPTERS_PATH)
         self.approvals_path = Path(
             approvals_path or os.getenv("MUSE_APPS_APPROVALS_FILE") or DEFAULT_APPROVALS_PATH
+        )
+        self.running_adapters_path = Path(
+            running_adapters_path
+            or os.getenv("MUSE_APPS_RUNNING_ADAPTERS_FILE")
+            or DEFAULT_RUNNING_ADAPTERS_PATH
         )
         self._policy_store = JsonConfigStore(
             self.policy_path,
@@ -102,6 +109,10 @@ class PluginConfig:
     @property
     def policy(self) -> dict[str, Any]:
         return self._policy_store.get()
+
+    @property
+    def adapters_root(self) -> dict[str, Any]:
+        return self._adapters_store.get()
 
     @property
     def adapters(self) -> dict[str, Any]:

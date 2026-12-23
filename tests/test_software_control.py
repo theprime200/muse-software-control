@@ -8,9 +8,15 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from muse_software_control.adapter_manager import AdapterManager
 from muse_software_control.approvals import ApprovalError, ApprovalStore
 from muse_software_control.audit import AuditLogger, redact_value
 from muse_software_control.config import EXAMPLE_ADAPTERS_PATH, EXAMPLE_POLICY_PATH, PluginConfig
+from muse_software_control.desktop_win32 import (
+    _char_unicode_events,
+    _is_fullwidth_or_cjk_punct,
+    _needs_clipboard_paste,
+)
 from muse_software_control.http_auth import BearerAuthMiddleware
 from muse_software_control.policy import PolicyEngine, normalize_hotkey
 
@@ -161,6 +167,37 @@ class SoftwareControlUnitTests(unittest.TestCase):
         self.assertEqual(asyncio.run(call("/mcp", "POST", [])), 401)
         self.assertEqual(asyncio.run(call("/mcp", "POST", [(b"authorization", b"Bearer wrong")])), 401)
         self.assertEqual(asyncio.run(call("/mcp", "POST", [(b"authorization", f"Bearer {test_token}".encode())])), 200)
+
+    def test_typing_strategy_and_punctuation_helpers(self) -> None:
+        self.assertTrue(_is_fullwidth_or_cjk_punct("："))
+        self.assertTrue(_is_fullwidth_or_cjk_punct("「"))
+        self.assertTrue(_is_fullwidth_or_cjk_punct("，"))
+        self.assertTrue(_is_fullwidth_or_cjk_punct("。"))
+        self.assertFalse(_is_fullwidth_or_cjk_punct(":"))
+        self.assertFalse(_is_fullwidth_or_cjk_punct("a"))
+
+        self.assertTrue(_needs_clipboard_paste("Muse 调用测试：请只回复「收到，Gemini 派活通道正常」。"))
+        self.assertTrue(_needs_clipboard_paste("line1\nline2"))
+        self.assertTrue(_needs_clipboard_paste("col1\tcol2"))
+        self.assertTrue(_needs_clipboard_paste("a" * 41))
+        self.assertFalse(_needs_clipboard_paste("ab:cd,ef.gh;ij"))
+        self.assertEqual(len(_char_unicode_events("🚀")), 4)
+
+    def test_adapter_running_state_persistence(self) -> None:
+        cfg = PluginConfig(
+            policy_path=EXAMPLE_POLICY_PATH,
+            adapters_path=EXAMPLE_ADAPTERS_PATH,
+            approvals_path=self.tmp / "approvals.json",
+            running_adapters_path=self.tmp / "running_adapters.json",
+        )
+        mgr = AdapterManager(cfg)
+        self.assertEqual(mgr._load_running_state(), [])
+        mgr._mark_adapter_running("origin")
+        mgr._mark_adapter_running("drawio")
+        mgr._mark_adapter_running("origin")
+        self.assertEqual(mgr._load_running_state(), ["drawio", "origin"])
+        mgr._unmark_adapter_running("drawio")
+        self.assertEqual(mgr._load_running_state(), ["origin"])
 
 
 if __name__ == "__main__":

@@ -84,13 +84,13 @@ https://<your-host>.<your-tailnet>.ts.net/apps/mcp
 ### 桌面软件操控（9 个）
 | 工具名 | 只读 | 说明 |
 |---|---|---|
-| `app_list_windows` | ✅ | 枚举可见窗口（`hwnd`、`pid`、`exe_name`、`title`、`rect`、聚焦状态） |
+| `app_list_windows` | ✅ | 枚举窗口（默认可见；`include_hidden=true` 或指定 `filter_*` 可同时发现托盘隐藏窗口） |
 | `app_list_whitelist` | ✅ | 查看当前白名单、硬拦截名单与模式配置 |
 | `app_launch` | ❌ | 按别名或路径启动软件（强制 `shell=False`） |
 | `app_window_action` | ❌ | 聚焦、最小化、最大化、还原、移动缩放、关闭（关闭需确认） |
 | `app_inspect_ui` | ✅ | 读取窗口 UI Automation 控件树并缓存 `element_id` |
 | `app_ui_act` | ❌ | 结构化控件操作（`invoke`/`click`/`set_value`/`toggle`/`select`/`expand`/`collapse`/`focus`），密码框脱敏 |
-| `app_input` | ❌ | 窗口限定中文/英文 Unicode 输入、热键、相对坐标点击与滚轮 |
+| `app_input` | ❌ | 窗口限定输入（`input_method=auto` 对中文/全角标点/多行/长文本自动走剪贴板防 IME 吞字，纯短 ASCII 走逐字间隔按键），支持热键、相对点击与滚轮 |
 | `app_screenshot` | ✅ | 仅截取目标窗口 PNG（`PrintWindow`，不泄露全屏其他软件） |
 | `app_clipboard` | ❌ | 读写 Windows 剪贴板（上限 64 KB） |
 
@@ -100,7 +100,7 @@ https://<your-host>.<your-tailnet>.ts.net/apps/mcp
 | `software_list_adapters` | ✅ | 查看已注册的软件 MCP 适配器与运行状态 |
 | `software_list_tools` | ✅ | 查看适配器工具列表（支持缓存或实时探测） |
 | `software_call_tool` | ❌ | 通用代理调用任意适配器工具（统一经策略与审计） |
-| `software_adapter_control` | ❌ | 启动、停止、重启适配器，或打开内置编辑器（如 draw.io） |
+| `software_adapter_control` | ❌ | 启动、停止、重启、后台预热（`warm`，支持 `adapter="all"`）、查状态（`status`），或打开内置编辑器（如 draw.io） |
 | `matlab_eval` | ❌ | 在 MATLAB/Simulink 会话中执行代码（内置危险模式扫描） |
 | `matlab_run_script` | ❌ | 静态检查、运行、测试 `.m` 脚本或探测工具箱 |
 | `origin_run` | ❌ | 调用 Origin / OriginPro 建表、绘图、导出、保存工具 |
@@ -153,7 +153,7 @@ https://<your-host>.<your-tailnet>.ts.net/apps/mcp
 }
 ```
 
-适配器采用**懒启动 + 独立任务上下文 + 空闲回收 + 退出时 `taskkill /T /F` 整树清理**，避免 `drawio-mcp-server` 等服务残留占端口。
+适配器采用**懒启动 + 独立任务上下文 + 空闲回收 + 退出时 `taskkill /T /F` 整树清理**，避免 `drawio-mcp-server` 等服务残留占端口。同时支持重启自动恢复：运行过的适配器会记录在 `state/running_adapters.json`（仅在显式 `stop` 或空闲回收时移除），下次服务启动时在后台异步预热恢复（可通过 `adapters.json` 的 `restore_running_adapters_on_startup` 和单适配器 `auto_start` 控制）。
 
 ---
 
