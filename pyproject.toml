@@ -1,0 +1,46 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "muse-software-control"
+version = "0.1.0"
+description = "Unified MCP plugin for Meta Muse: guarded Windows desktop UIA automation + extensible local software MCP bridges (MATLAB, Origin, draw.io)"
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.11"
+authors = [{ name = "theprime200" }]
+keywords = ["meta-muse", "mcp", "model-context-protocol", "windows-automation", "uiautomation", "matlab", "origin", "drawio"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Environment :: Win32 (MS Windows)",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: Microsoft :: Windows",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+]
+dependencies = [
+    "fastmcp>=4.0",
+    "mcp>=2.0",
+    "uvicorn>=0.30",
+    "starlette>=0.40",
+    "pydantic>=2.0",
+    "psutil>=6.0",
+    "pillow>=10.0",
+    "pyperclip>=1.9",
+    "pywin32>=306; sys_platform == 'win32'",
+    "comtypes>=1.4; sys_platform == 'win32'",
+]
+
+[project.urls]
+Homepage = "https://github.com/theprime200/muse-software-control"
+Repository = "https://github.com/theprime200/muse-software-control"
+Issues = "https://github.com/theprime200/muse-software-control/issues"
+
+[project.scripts]
+muse-software-control = "muse_software_control.__main__:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]

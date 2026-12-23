@@ -1,0 +1,28 @@
+# Virtual environments & caches
+.venv/
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+dist/
+build/
+.pytest_cache/
+
+# Local machine configs (commit only *.example.json)
+config/policy.json
+config/adapters.json
+
+# Secrets, runtime state & logs
+secrets/
+*.key
+state/
+logs/
+*.jsonl
+*.log
+*.pid
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

@@ -1,0 +1,129 @@
+{
+  "adapters": {
+    "matlab": {
+      "enabled": false,
+      "description": "MATLAB / Simulink official MCP Server (configure paths and set enabled=true)",
+      "command": "C:\\path\\to\\matlab-mcp-server.exe",
+      "args": [
+        "--matlab-root=C:\\Program Files\\MATLAB\\R2023b",
+        "--initial-working-folder=C:\\path\\to\\matlab-project",
+        "--matlab-display-mode=nodesktop",
+        "--matlab-session-mode=new",
+        "--disable-telemetry=true"
+      ],
+      "cwd": "C:\\path\\to\\matlab-project",
+      "env": {},
+      "startup_timeout_sec": 30,
+      "call_timeout_sec": 180,
+      "idle_timeout_sec": 1800,
+      "editor_url": "",
+      "managed_ports": [],
+      "read_only_tools": [
+        "check_matlab_code",
+        "detect_matlab_toolboxes"
+      ],
+      "cached_tools": [
+        { "name": "check_matlab_code", "read_only": true, "summary": "Static code analysis on a .m script" },
+        { "name": "detect_matlab_toolboxes", "read_only": true, "summary": "List installed MATLAB version and toolboxes" },
+        { "name": "evaluate_matlab_code", "read_only": false, "summary": "Evaluate MATLAB/Simulink code in session" },
+        { "name": "run_matlab_file", "read_only": false, "summary": "Execute a .m or .p script file" },
+        { "name": "run_matlab_test_file", "read_only": false, "summary": "Execute a MATLAB unit test file" }
+      ]
+    },
+    "origin": {
+      "enabled": false,
+      "description": "Origin / OriginPro COM plotting MCP Server (configure paths and set enabled=true)",
+      "command": "C:\\path\\to\\origin-mcp\\.venv\\Scripts\\python.exe",
+      "args": [
+        "C:\\path\\to\\origin-mcp\\origin_mcp.py"
+      ],
+      "cwd": "C:\\path\\to\\origin-mcp",
+      "env": {
+        "ORIGIN_MCP_ROOT": "C:\\path\\to\\origin-mcp"
+      },
+      "startup_timeout_sec": 20,
+      "call_timeout_sec": 120,
+      "idle_timeout_sec": 1800,
+      "editor_url": "",
+      "managed_ports": [],
+      "read_only_tools": [
+        "origin_list_session"
+      ],
+      "cached_tools": [
+        { "name": "origin_connect", "read_only": false, "summary": "Connect Origin automation session" },
+        { "name": "origin_create_worksheet", "read_only": false, "summary": "Create worksheet from numeric columns" },
+        { "name": "origin_import_csv", "read_only": false, "summary": "Import numeric CSV inside ORIGIN_MCP_ROOT" },
+        { "name": "origin_list_session", "read_only": true, "summary": "List session worksheets and graphs" },
+        { "name": "origin_create_plot", "read_only": false, "summary": "Plot line/scatter/line_symbol/column chart" },
+        { "name": "origin_set_axes", "read_only": false, "summary": "Update axis titles and ranges" },
+        { "name": "origin_export_graph", "read_only": false, "summary": "Export graph to PNG/SVG/PDF/EMF/JPG/TIF" },
+        { "name": "origin_save_project", "read_only": false, "summary": "Save session as new .opju file" }
+      ]
+    },
+    "drawio": {
+      "enabled": false,
+      "description": "draw.io MCP Server with dedicated built-in web editor on port 3002 / WS 3335 (configure paths and set enabled=true)",
+      "command": "C:\\Program Files\\nodejs\\node.exe",
+      "args": [
+        "C:\\path\\to\\drawio-mcp\\node_modules\\drawio-mcp-server\\build\\index.js",
+        "--editor",
+        "--extension-port",
+        "3335",
+        "--http-port",
+        "3002"
+      ],
+      "cwd": "C:\\path\\to\\drawio-mcp",
+      "env": {},
+      "startup_timeout_sec": 20,
+      "call_timeout_sec": 60,
+      "idle_timeout_sec": 1800,
+      "editor_url": "http://localhost:3002/",
+      "managed_ports": [3335, 3002],
+      "read_only_tools": [
+        "list-documents",
+        "list-layers",
+        "list-paged-model",
+        "list-pages",
+        "get-active-layer",
+        "get-current-page",
+        "get-selected-cell",
+        "get-shape-by-name",
+        "get-shape-categories",
+        "get-shapes-in-category",
+        "export-diagram"
+      ],
+      "cached_tools": [
+        { "name": "list-documents", "read_only": true, "summary": "List open draw.io documents" },
+        { "name": "get-current-page", "read_only": true, "summary": "Get current page metadata" },
+        { "name": "list-pages", "read_only": true, "summary": "List pages in diagram" },
+        { "name": "list-layers", "read_only": true, "summary": "List layers on current page" },
+        { "name": "get-active-layer", "read_only": true, "summary": "Get active layer" },
+        { "name": "list-paged-model", "read_only": true, "summary": "List cells on current page (paged)" },
+        { "name": "get-selected-cell", "read_only": true, "summary": "Get currently selected cell" },
+        { "name": "get-shape-categories", "read_only": true, "summary": "List shape categories" },
+        { "name": "get-shapes-in-category", "read_only": true, "summary": "List shapes in a category" },
+        { "name": "get-shape-by-name", "read_only": true, "summary": "Look up a shape by name" },
+        { "name": "export-diagram", "read_only": true, "summary": "Export diagram" },
+        { "name": "add-rectangle", "read_only": false, "summary": "Add rectangle cell" },
+        { "name": "add-cell-of-shape", "read_only": false, "summary": "Add cell using shape library" },
+        { "name": "add-edge", "read_only": false, "summary": "Add edge connecting cells" },
+        { "name": "edit-cell", "read_only": false, "summary": "Edit cell text/geometry/style" },
+        { "name": "edit-edge", "read_only": false, "summary": "Edit edge properties" },
+        { "name": "delete-cell-by-id", "read_only": false, "summary": "Delete cell by ID" },
+        { "name": "set-cell-data", "read_only": false, "summary": "Set custom cell metadata" },
+        { "name": "set-cell-parent", "read_only": false, "summary": "Reparent a cell" },
+        { "name": "set-cell-shape", "read_only": false, "summary": "Change cell shape" },
+        { "name": "create-layer", "read_only": false, "summary": "Create a new layer" },
+        { "name": "set-active-layer", "read_only": false, "summary": "Switch active layer" },
+        { "name": "move-cell-to-layer", "read_only": false, "summary": "Move cell to another layer" },
+        { "name": "create-page", "read_only": false, "summary": "Create a new page" },
+        { "name": "copy-page", "read_only": false, "summary": "Copy a page" },
+        { "name": "rename-page", "read_only": false, "summary": "Rename a page" },
+        { "name": "set-document-title", "read_only": false, "summary": "Set document title" },
+        { "name": "import-mermaid", "read_only": false, "summary": "Import Mermaid diagram" },
+        { "name": "import-diagram", "read_only": false, "summary": "Import draw.io XML diagram" },
+        { "name": "save-document", "read_only": false, "summary": "Save bound document" }
+      ]
+    }
+  }
+}

@@ -1,0 +1,190 @@
+{
+  "mode": "balanced",
+  "unlisted_app_policy": "allow",
+  "approval_ttl_seconds": 180,
+  "allowed_hosts": [
+    "127.0.0.1:18002",
+    "localhost:18002",
+    "127.0.0.1",
+    "localhost"
+  ],
+  "blocked_apps": [
+    "keepass.exe",
+    "keepassxc.exe",
+    "1password.exe",
+    "bitwarden.exe",
+    "enpass.exe",
+    "regedit.exe",
+    "mmc.exe",
+    "taskmgr.exe",
+    "consent.exe",
+    "lsass.exe",
+    "cmd.exe",
+    "powershell.exe",
+    "pwsh.exe",
+    "windowsterminal.exe",
+    "wt.exe",
+    "control.exe",
+    "secpol.msc",
+    "gpedit.msc"
+  ],
+  "no_close_apps": [
+    "explorer.exe",
+    "muse.exe",
+    "muse.root.exe",
+    "facebook.muse.exe",
+    "dwm.exe",
+    "csrss.exe",
+    "tailscale-ipn.exe"
+  ],
+  "allowed_apps": {
+    "matlab": {
+      "executables": ["matlab.exe"],
+      "launch_path": "C:\\Program Files\\MATLAB\\R2023b\\bin\\matlab.exe",
+      "capabilities": { "observe": true, "control": true, "launch": true, "close": false }
+    },
+    "origin": {
+      "executables": ["origin64.exe", "origin.exe"],
+      "launch_path": "C:\\Program Files\\OriginLab\\Origin\\Origin64.exe",
+      "capabilities": { "observe": true, "control": true, "launch": true, "close": false }
+    },
+    "drawio": {
+      "executables": ["draw.io.exe"],
+      "launch_path": "C:\\Program Files\\draw.io\\draw.io.exe",
+      "capabilities": { "observe": true, "control": true, "launch": true, "close": false }
+    },
+    "vscode": {
+      "executables": ["code.exe"],
+      "launch_path": "code.exe",
+      "capabilities": { "observe": true, "control": true, "launch": true, "close": false }
+    },
+    "ltspice": {
+      "executables": ["ltspice.exe", "xviix64.exe"],
+      "launch_path": "",
+      "capabilities": { "observe": true, "control": true, "launch": false, "close": false }
+    },
+    "word": {
+      "executables": ["winword.exe"],
+      "launch_path": "winword.exe",
+      "capabilities": { "observe": true, "control": true, "launch": true, "close": false }
+    },
+    "excel": {
+      "executables": ["excel.exe"],
+      "launch_path": "excel.exe",
+      "capabilities": { "observe": true, "control": true, "launch": true, "close": false }
+    },
+    "powerpoint": {
+      "executables": ["powerpnt.exe"],
+      "launch_path": "powerpnt.exe",
+      "capabilities": { "observe": true, "control": true, "launch": true, "close": false }
+    },
+    "wps": {
+      "executables": ["wps.exe", "wpp.exe", "et.exe", "wpspdf.exe"],
+      "launch_path": "",
+      "capabilities": { "observe": true, "control": true, "launch": false, "close": false }
+    },
+    "notepad": {
+      "executables": ["notepad.exe"],
+      "launch_path": "notepad.exe",
+      "capabilities": { "observe": true, "control": true, "launch": true, "close": false }
+    },
+    "calculator": {
+      "executables": ["calculatorapp.exe", "calc.exe"],
+      "launch_path": "calc.exe",
+      "capabilities": { "observe": true, "control": true, "launch": true, "close": false }
+    },
+    "mspaint": {
+      "executables": ["mspaint.exe"],
+      "launch_path": "mspaint.exe",
+      "capabilities": { "observe": true, "control": true, "launch": true, "close": false }
+    },
+    "edge": {
+      "executables": ["msedge.exe"],
+      "launch_path": "msedge.exe",
+      "capabilities": { "observe": true, "control": true, "launch": true, "close": false }
+    },
+    "chrome": {
+      "executables": ["chrome.exe"],
+      "launch_path": "chrome.exe",
+      "capabilities": { "observe": true, "control": true, "launch": true, "close": false }
+    }
+  },
+  "blocked_hotkeys": [
+    "win+r",
+    "ctrl+alt+del",
+    "win+x",
+    "win+l"
+  ],
+  "confirm_hotkeys": [
+    "alt+f4",
+    "shift+delete",
+    "ctrl+shift+del",
+    "ctrl+q"
+  ],
+  "high_risk_ui_keywords": [
+    "删除",
+    "永久删除",
+    "清空",
+    "格式化",
+    "卸载",
+    "支付",
+    "付款",
+    "提交订单",
+    "确认转账",
+    "发送",
+    "退出登录",
+    "delete",
+    "remove",
+    "format",
+    "uninstall",
+    "pay",
+    "purchase",
+    "checkout",
+    "transfer",
+    "send",
+    "reset",
+    "erase",
+    "destroy"
+  ],
+  "modules": {
+    "desktop": {
+      "enabled": true,
+      "allow_read": true,
+      "allow_control": true,
+      "allow_launch": true,
+      "allow_clipboard_read": true,
+      "allow_clipboard_write": true
+    },
+    "matlab": {
+      "enabled": true,
+      "allow_read": true,
+      "allow_exec": true,
+      "blocked_code_patterns": [
+        "\\brestoredefaultpath\\b",
+        "(?i)format\\s+[a-z]:"
+      ],
+      "confirm_code_patterns": [
+        "(?i)\\b(system|dos|unix|delete|rmdir|movefile)\\s*\\(",
+        "(?m)^\\s*!\\s*\\S",
+        "(?i)java\\.lang\\.Runtime",
+        "(?i)\\bpy\\.(os\\.system|subprocess)"
+      ]
+    },
+    "origin": {
+      "enabled": true,
+      "allow_read": true,
+      "allow_write": true
+    },
+    "drawio": {
+      "enabled": true,
+      "allow_read": true,
+      "allow_write": true
+    }
+  },
+  "audit": {
+    "log_path": "",
+    "max_bytes": 10485760,
+    "backup_count": 5,
+    "max_arg_preview_chars": 400
+  }
+}
